@@ -7,6 +7,7 @@ user's webcam or a shared screen region when asked.
 This project is a portfolio piece. The end goal is a screen-recorded demo, not
 a deployed product.
 
+
 ---
 
 ## Hard constraints
@@ -77,9 +78,9 @@ project. Reasoning tokens before the first audio byte defeat it.
   `new URL('./worklet.js', import.meta.url)` so Vite bundles them as separate
   files rather than inlining them.
 - Backend: Python, FastAPI, WebSockets.
-- VAD: Silero VAD via `onnxruntime-web`. Model at `models/silero_vad.onnx`.
+- VAD: Silero VAD via `onnxruntime-web`. Model at `backend/models/silero_vad.onnx`.
 - STT: `faster-whisper`, `base.en`, int8.
-- TTS: Piper. Voice files at `models/en_US-lessac-medium.onnx` and its
+- TTS: Piper. Voice files at `backend/models/en_US-lessac-medium.onnx` and its
   matching `.onnx.json`.
 
 ## Build phases
