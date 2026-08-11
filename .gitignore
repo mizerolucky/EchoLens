@@ -1,0 +1,12 @@
+@'
+.env
+.env.*
+node_modules/
+__pycache__/
+venv/
+.venv/
+*.onnx
+*.onnx.json
+dist/
+.vite/
+'@ | Out-File -FilePath .gitignore -Encoding utf8
