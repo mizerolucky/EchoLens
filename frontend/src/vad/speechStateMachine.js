@@ -4,7 +4,7 @@
 // numbers directly.
 export const VAD_START_THRESHOLD = 0.5; // probability needed to declare speech has begun
 export const VAD_END_THRESHOLD = 0.35; // probability must drop below this to start counting silence
-export const VAD_END_SILENCE_MS = 600; // silence below VAD_END_THRESHOLD must last this long to end speech
+export const VAD_END_SILENCE_MS = 400; // silence below VAD_END_THRESHOLD must last this long to end speech
 export const VAD_MIN_SPEECH_MS = 200; // segments shorter than this are discarded as noise blips
 
 /**
