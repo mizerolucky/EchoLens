@@ -59,6 +59,115 @@
   height: 100%;
   width: 0%;
   background: var(--accent);
-  /* No transition: width is driven ~25x/sec by the level meter, so a CSS
-     transition would just add lag between the mic and the visual. */
+  /* No transition: width is driven ~25-30x/sec by the level/VAD meters, so a
+     CSS transition would just add lag between the signal and the visual. */
+}
+
+.vad-fill {
+  background: #2ea043;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 280px;
+  max-width: 100%;
+}
+
+.row-label {
+  font-family: var(--mono);
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.speaking-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 15px;
+  color: var(--text);
+
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--border);
+  }
+
+  &.is-speaking {
+    color: #2ea043;
+
+    .dot {
+      background: #2ea043;
+      box-shadow: 0 0 0 4px rgba(46, 160, 67, 0.2);
+    }
+  }
+}
+
+.event-log {
+  width: 100%;
+  max-width: 440px;
+  text-align: left;
+
+  h2 {
+    font-size: 15px;
+    text-align: center;
+  }
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+
+  li {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    padding: 6px 10px;
+    font-family: var(--mono);
+    font-size: 13px;
+    border-bottom: 1px solid var(--border);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
+
+  .empty {
+    color: var(--text);
+    justify-content: center;
+  }
+
+  .event-time {
+    color: var(--text);
+    flex-shrink: 0;
+  }
+
+  .event-type {
+    flex-grow: 1;
+  }
+
+  .event-duration {
+    color: var(--text);
+  }
+
+  .event-speech-start .event-type {
+    color: #2ea043;
+  }
+
+  .event-speech-end .event-type {
+    color: var(--text-h);
+  }
+
+  .event-blip-ignored .event-type {
+    color: #e5484d;
+  }
 }

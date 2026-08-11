@@ -8,8 +8,12 @@ const SAMPLE_RATE = 16000;
  *
  * `onLevel(rms)` is called ~25 times/sec with the raw input RMS (0..1) so the
  * caller can drive a meter without routing it through React state.
+ *
+ * `onVadFrame(float32Frame)` is called once per 512-sample (32ms) chunk —
+ * phase 2 hangs the VAD engine off this. Purely additive: the loopback path
+ * itself doesn't change.
  */
-export function useAudioLoopback(wsUrl, onLevel) {
+export function useAudioLoopback(wsUrl, onLevel, onVadFrame) {
   const [status, setStatus] = useState('idle'); // idle | connecting | connected | error
 
   const audioCtxRef = useRef(null);
@@ -95,6 +99,8 @@ export function useAudioLoopback(wsUrl, onLevel) {
           }
         } else if (message.type === 'level') {
           onLevel?.(message.value);
+        } else if (message.type === 'vad-frame') {
+          onVadFrame?.(new Float32Array(message.samples));
         }
       };
     } catch (err) {
@@ -102,7 +108,7 @@ export function useAudioLoopback(wsUrl, onLevel) {
       disconnect();
       setStatus('error');
     }
-  }, [wsUrl, onLevel, disconnect]);
+  }, [wsUrl, onLevel, onVadFrame, disconnect]);
 
   return { status, connect, disconnect };
 }

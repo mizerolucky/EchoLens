@@ -5,12 +5,19 @@
 // it reaches process(). All this processor does is:
 //   1. buffer 128-sample render quanta into 512-sample (32ms) chunks
 //   2. convert Float32 samples (range -1..1) to PCM16 (Int16, range -32768..32767)
-//   3. post the chunk to the main thread as a transferable ArrayBuffer
+//   3. post the PCM16 chunk to the main thread as a transferable ArrayBuffer
+//   4. post the same 512 samples again as raw Float32, for the VAD engine
+//
+// CHUNK_SIZE is not an arbitrary buffering choice: 512 samples (32ms) is
+// also the exact frame size Silero VAD requires at 16kHz. Both consumers
+// (the WebSocket send and the VAD engine, wired up on the main thread) piggy
+// back on the same 32ms boundary. Don't change this without checking
+// src/vad/silero.js — it hardcodes the same 512.
 //
 // It also posts a coarse RMS level roughly 25 times/sec so the UI can drive
 // an input meter without re-running math on the main thread.
 
-const CHUNK_SIZE = 512; // samples = 32ms at 16kHz
+const CHUNK_SIZE = 512; // samples = 32ms at 16kHz = Silero VAD's required frame size
 
 class CaptureProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -54,8 +61,14 @@ class CaptureProcessor extends AudioWorkletProcessor {
       const sample = Math.max(-1, Math.min(1, this._buffer[i]));
       pcm16[i] = sample < 0 ? sample * 32768 : sample * 32767;
     }
-    this._writeIndex = 0;
     this.port.postMessage({ type: 'chunk', buffer: pcm16.buffer }, [pcm16.buffer]);
+
+    // Separate copy for VAD: this._buffer is reused every chunk, so a
+    // transferable message needs its own independent backing buffer.
+    const vadFrame = this._buffer.slice();
+    this.port.postMessage({ type: 'vad-frame', samples: vadFrame.buffer }, [vadFrame.buffer]);
+
+    this._writeIndex = 0;
   }
 }
 
