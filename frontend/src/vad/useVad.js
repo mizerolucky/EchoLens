@@ -54,12 +54,19 @@ function floatToPcm16(float32) {
  * `onSegment({ pcm16, durationMs, startedAt, endedAt })` fires once per real
  * (non-blip) speech segment, pcm16 already converted for the wire.
  *
+ * `isAssistantSpeakingRef` (a ref, read synchronously every frame — not
+ * React state, same reasoning as probabilityBarRef below) is provided by
+ * the caller. When it's true, speech-start uses VAD_START_THRESHOLD_ELEVATED
+ * instead of the normal threshold (echo suppression), and if a speech-start
+ * still fires anyway, `onBargeIn()` is called — it cleared the higher bar,
+ * so it's a real interruption, not the assistant hearing itself.
+ *
  * The live probability is written straight to a DOM node via probabilityBarRef
  * instead of React state, since it updates ~31 times/sec (same reasoning as
  * the input level meter). isSpeaking and the event log change rarely enough
  * that React state is fine for them.
  */
-export function useVad(onSegment) {
+export function useVad(onSegment, onBargeIn, isAssistantSpeakingRef) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [events, setEvents] = useState([]);
   const probabilityBarRef = useRef(null);
@@ -103,12 +110,31 @@ export function useVad(onSegment) {
           segmentFramesRef.current.push(frame);
         }
 
-        const event = machineRef.current.update(probability, Date.now());
+        const assistantSpeaking = isAssistantSpeakingRef?.current ?? false;
+        const event = machineRef.current.update(probability, Date.now(), {
+          elevated: assistantSpeaking,
+        });
         if (event) {
           if (event.type === 'speech-start') {
+            // TEMPORARY diagnostic logging — barge-in investigation.
+            // eslint-disable-next-line no-console
+            console.log(
+              '[barge-in] speech-start fired: probability=%s assistantSpeaking=%s',
+              probability.toFixed(3),
+              assistantSpeaking,
+            );
             // Seed with everything currently buffered — its last frame IS
             // this one, so nothing is lost and nothing is double-counted.
             segmentFramesRef.current = [...ringBufferRef.current];
+            // Cleared the elevated threshold while the assistant was
+            // talking — a real interruption, not the assistant's own voice
+            // leaking into the mic. Trigger barge-in immediately, in the
+            // same synchronous step, before evaluating anything else.
+            if (assistantSpeaking) {
+              // eslint-disable-next-line no-console
+              console.log('[barge-in] assistantSpeaking was true -> calling onBargeIn()');
+              onBargeIn?.();
+            }
           } else if (event.type === 'speech-end') {
             const frames = segmentFramesRef.current;
             segmentFramesRef.current = null;
@@ -132,7 +158,7 @@ export function useVad(onSegment) {
     } finally {
       drainingRef.current = false;
     }
-  }, [getVad, onSegment]);
+  }, [getVad, onSegment, onBargeIn, isAssistantSpeakingRef]);
 
   const pushFrame = useCallback(
     (frame) => {
@@ -154,5 +180,19 @@ export function useVad(onSegment) {
     if (bar) bar.style.width = '0%';
   }, []);
 
-  return { isSpeaking, events, pushFrame, probabilityBarRef, reset };
+  // Appends a barge-in event to the same log as VAD's own events, so the UI
+  // shows one unified chronological history. Called by App.jsx once it's
+  // actually carried out the interrupt (client-side stop + cancel send) —
+  // useVad only detects that a barge-in should happen, it doesn't own
+  // playback or the WebSocket, so it can't fill in turnId/elapsedMs itself.
+  const logInterrupt = useCallback(({ turnId, elapsedMs }) => {
+    setEvents((prev) =>
+      [{ type: 'interrupt', at: Date.now(), turnId, elapsedMs }, ...prev].slice(
+        0,
+        MAX_LOG_ENTRIES,
+      ),
+    );
+  }, []);
+
+  return { isSpeaking, events, pushFrame, probabilityBarRef, reset, logInterrupt };
 }

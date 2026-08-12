@@ -17,6 +17,7 @@ const EVENT_LABEL = {
   'speech-start': 'Speech start',
   'speech-end': 'Speech end',
   'blip-ignored': 'Blip ignored',
+  interrupt: 'Interrupted',
 };
 
 function formatClockTime(ms) {
@@ -65,17 +66,38 @@ function App() {
     bar.style.width = `${pct}%`;
   }, []);
 
-  // useVad needs to send finished segments to the WebSocket, and the
-  // WebSocket hook needs to hand VAD frames to useVad — a genuine circular
-  // dependency between the two hooks. Broken with a ref: handleSegment stays
-  // referentially stable (empty deps) and always calls whatever `audio`
-  // currently is via the ref, which is kept current below.
+  // useVad needs to send finished segments to the WebSocket and trigger
+  // barge-in on the WebSocket hook, and the WebSocket hook needs to hand VAD
+  // frames to useVad and read its assistant-speaking state — a genuine
+  // circular dependency between the two hooks (each needs something the
+  // other produces). Broken with refs: handleSegment/handleBargeIn stay
+  // referentially stable (empty deps) and always call whatever `audio`/`vad`
+  // currently are via these refs, kept current below every render.
+  // assistantSpeakingRef is a plain ref created here (not by either hook)
+  // for the same reason — useAudioSession writes to it, useVad reads it
+  // every frame, and neither can depend on the other's return value to get it.
   const audioRef = useRef(null);
+  const vadRef = useRef(null);
+  const assistantSpeakingRef = useRef(false);
 
   const handleSegment = useCallback((segment) => {
     const turnId = makeTurnId();
     setTurns((prev) => [makeTurn(turnId, segment), ...prev].slice(0, MAX_TURNS));
     audioRef.current?.sendSegment(turnId, segment);
+  }, []);
+
+  // Fires the instant useVad detects a speech-start while assistant audio is
+  // playing (already past the elevated 0.7 threshold by that point — see
+  // speechStateMachine.js). interruptPlayback() itself enforces stop-before-
+  // cancel ordering; this callback's only job is to also log the outcome.
+  const handleBargeIn = useCallback(() => {
+    // TEMPORARY diagnostic logging — barge-in investigation.
+    // eslint-disable-next-line no-console
+    console.log('[barge-in] App.handleBargeIn() called. audioRef.current=%s', audioRef.current ? 'present' : 'MISSING');
+    const result = audioRef.current?.interruptPlayback();
+    if (result?.turnId) {
+      vadRef.current?.logInterrupt(result);
+    }
   }, []);
 
   // One turn produces a sequence of server messages: transcript (or
@@ -120,9 +142,16 @@ function App() {
     );
   }, []);
 
-  const vad = useVad(handleSegment);
-  const audio = useAudioSession(WS_URL, handleLevel, vad.pushFrame, handleMessage);
+  const vad = useVad(handleSegment, handleBargeIn, assistantSpeakingRef);
+  const audio = useAudioSession(
+    WS_URL,
+    handleLevel,
+    vad.pushFrame,
+    handleMessage,
+    assistantSpeakingRef,
+  );
   audioRef.current = audio;
+  vadRef.current = vad;
 
   const isConnected = audio.status === 'connected' || audio.status === 'connecting';
 
@@ -134,7 +163,7 @@ function App() {
   return (
     <section id="center">
       <h1>EchoLens</h1>
-      <p>Phase 4: transcript → LLM → Piper, streamed sentence by sentence.</p>
+      <p>Phase 5: barge-in — interrupt the assistant and it stops instantly.</p>
 
       <button
         type="button"
@@ -156,6 +185,11 @@ function App() {
       <div className={`speaking-indicator ${vad.isSpeaking ? 'is-speaking' : ''}`}>
         <span className="dot" />
         {vad.isSpeaking ? 'Speaking' : 'Not speaking'}
+      </div>
+
+      <div className={`speaking-indicator assistant ${audio.assistantSpeaking ? 'is-speaking' : ''}`}>
+        <span className="dot" />
+        {audio.assistantSpeaking ? 'Assistant speaking' : 'Assistant idle'}
       </div>
 
       <div className="row">
@@ -200,6 +234,11 @@ function App() {
               <span className="event-time">{formatClockTime(e.at)}</span>
               <span className="event-type">{EVENT_LABEL[e.type]}</span>
               {'duration' in e && <span className="event-duration">{e.duration}ms</span>}
+              {e.type === 'interrupt' && (
+                <span className="event-duration">
+                  turn {e.turnId?.slice(-8)} at {e.elapsedMs ?? '?'}ms
+                </span>
+              )}
             </li>
           ))}
         </ul>

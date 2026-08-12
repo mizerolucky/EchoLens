@@ -105,6 +105,15 @@
       box-shadow: 0 0 0 4px rgba(46, 160, 67, 0.2);
     }
   }
+
+  &.assistant.is-speaking {
+    color: var(--accent);
+
+    .dot {
+      background: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-bg);
+    }
+  }
 }
 
 .turns {
@@ -237,5 +246,10 @@
 
   .event-blip-ignored .event-type {
     color: #e5484d;
+  }
+
+  .event-interrupt .event-type {
+    color: #e5484d;
+    font-weight: 600;
   }
 }
