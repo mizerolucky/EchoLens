@@ -1,3 +1,3 @@
-from .piper_tts import load_voice, synthesize, warm_up
+from .piper_tts import DEFAULT_VOICE_ID, list_voices, load_all_voices, synthesize
 
-__all__ = ["load_voice", "synthesize", "warm_up"]
+__all__ = ["DEFAULT_VOICE_ID", "list_voices", "load_all_voices", "synthesize"]

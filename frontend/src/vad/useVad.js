@@ -26,8 +26,8 @@ function concatFrames(frames) {
   return out;
 }
 
-// Mirrors the conversion capture-processor.js used to do for the phase 1
-// stream — now done once per finished segment instead of continuously.
+// Mirrors the conversion capture-processor.js does continuously — done here
+// once per finished segment instead.
 function floatToPcm16(float32) {
   const pcm16 = new Int16Array(float32.length);
   for (let i = 0; i < float32.length; i++) {
@@ -52,7 +52,16 @@ function floatToPcm16(float32) {
  * driven by React state would race.
  *
  * `onSegment({ pcm16, durationMs, startedAt, endedAt })` fires once per real
- * (non-blip) speech segment, pcm16 already converted for the wire.
+ * (non-blip) speech segment, pcm16 already converted for the wire. Audio is
+ * buffered client-side and sent as one blob at speech-end — not streamed
+ * mid-segment, since re-running Whisper on every provisional pause would
+ * saturate this machine's CPU. Transcribe once, after speech-end, full stop.
+ *
+ * `onSpeechStart(event)` fires at the same moment, before onBargeIn — purely
+ * informational, for callers that need to know a new utterance has begun
+ * without waiting for it to finish (e.g. resetting a client-side speech
+ * recognizer's accumulated text so stray noise from the previous gap can't
+ * leak into the new segment — see useWebSpeech.js).
  *
  * `isAssistantSpeakingRef` (a ref, read synchronously every frame — not
  * React state, same reasoning as probabilityBarRef below) is provided by
@@ -66,7 +75,7 @@ function floatToPcm16(float32) {
  * the input level meter). isSpeaking and the event log change rarely enough
  * that React state is fine for them.
  */
-export function useVad(onSegment, onBargeIn, isAssistantSpeakingRef) {
+export function useVad(onSegment, onBargeIn, isAssistantSpeakingRef, onSpeechStart) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [events, setEvents] = useState([]);
   const probabilityBarRef = useRef(null);
@@ -116,23 +125,15 @@ export function useVad(onSegment, onBargeIn, isAssistantSpeakingRef) {
         });
         if (event) {
           if (event.type === 'speech-start') {
-            // TEMPORARY diagnostic logging — barge-in investigation.
-            // eslint-disable-next-line no-console
-            console.log(
-              '[barge-in] speech-start fired: probability=%s assistantSpeaking=%s',
-              probability.toFixed(3),
-              assistantSpeaking,
-            );
             // Seed with everything currently buffered — its last frame IS
             // this one, so nothing is lost and nothing is double-counted.
             segmentFramesRef.current = [...ringBufferRef.current];
+            onSpeechStart?.(event);
             // Cleared the elevated threshold while the assistant was
             // talking — a real interruption, not the assistant's own voice
             // leaking into the mic. Trigger barge-in immediately, in the
             // same synchronous step, before evaluating anything else.
             if (assistantSpeaking) {
-              // eslint-disable-next-line no-console
-              console.log('[barge-in] assistantSpeaking was true -> calling onBargeIn()');
               onBargeIn?.();
             }
           } else if (event.type === 'speech-end') {
@@ -158,7 +159,7 @@ export function useVad(onSegment, onBargeIn, isAssistantSpeakingRef) {
     } finally {
       drainingRef.current = false;
     }
-  }, [getVad, onSegment, onBargeIn, isAssistantSpeakingRef]);
+  }, [getVad, onSegment, onBargeIn, isAssistantSpeakingRef, onSpeechStart]);
 
   const pushFrame = useCallback(
     (frame) => {

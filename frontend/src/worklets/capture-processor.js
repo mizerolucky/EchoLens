@@ -12,10 +12,9 @@
 // src/vad/silero.js, which hardcodes the same 512. Don't change this
 // without checking there too.
 //
-// As of phase 3, audio is only sent to the server when useVad.js decides a
-// VAD segment is complete (see its Float32->PCM16 conversion there) — this
-// worklet no longer streams PCM16 continuously, since phase 1's loopback
-// (the only thing that consumed a continuous stream) is gone.
+// Audio is only sent to the server once useVad.js decides a VAD segment is
+// complete (see its Float32->PCM16 conversion there) — this worklet doesn't
+// stream PCM16 to the server continuously, only the 32ms frames to the VAD.
 
 const CHUNK_SIZE = 512; // samples = 32ms at 16kHz = Silero VAD's required frame size
 

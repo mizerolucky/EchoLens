@@ -3,18 +3,33 @@ import { useCallback, useRef, useState } from 'react';
 const SAMPLE_RATE = 16000;
 
 /**
- * Phase 4/5: mic -> capture worklet -> VAD (elsewhere) -> WebSocket, one
- * complete speech segment at a time -> server transcribes, replies via LLM,
- * and streams back synthesized speech sentence by sentence -> playback
- * worklet -> speakers. Barge-in (phase 5): the assistant can be interrupted
- * mid-reply — see interruptPlayback below.
+ * Mic -> capture worklet -> VAD (elsewhere) -> WebSocket, one complete
+ * speech segment at a time (buffered client-side, sent as one blob at
+ * speech-end — see sendSegment) -> server transcribes, replies via LLM, and
+ * streams back synthesized speech sentence by sentence -> playback worklet
+ * -> speakers. The assistant can be interrupted mid-reply — see
+ * interruptPlayback below.
+ *
+ * Three interchangeable STT backends (local/groq/webspeech — see
+ * backend/stt/factory.py). The server announces which one is active, and
+ * every Piper voice it has loaded, right after connecting
+ * ({"type": "ready", sttProvider, voices, defaultVoiceId}), passed through
+ * onMessage like everything else; App.jsx uses sttProvider to decide
+ * whether to run Web Speech client-side and call sendTextSegment instead of
+ * sendSegment, and voices/defaultVoiceId to populate a voice picker whose
+ * choice gets passed into sendSegment/sendTextSegment per turn.
  *
  * `onLevel(rms)` ~25 times/sec, for the input meter.
+ * `onPlaybackLevel(rms)` ~25 times/sec, computed from what's actually being
+ *   sent to the speakers (see playback-processor.js) — real playback
+ *   amplitude, for animating the assistant-speaking state with the actual
+ *   waveform rather than a fake loop.
  * `onVadFrame(float32Frame)` once per 512-sample (32ms) chunk, for the VAD engine.
  * `isAssistantSpeakingRef` is a ref THIS HOOK WRITES INTO (created by the
  *   caller, also read by useVad for echo suppression — see App.jsx for why
  *   it has to be created outside both hooks to avoid a circular dependency).
  * `onMessage(message)` once per server JSON message:
+ *   { type: 'ready', sttProvider, voices: [{ id, name, sampleRate }], defaultVoiceId }
  *   { type: 'transcript', turnId, text, sttMs, segmentMs, provider }
  *   { type: 'transcript-error', turnId, provider, error }
  *   { type: 'tts-chunk', turnId, sentenceIndex, text, receivedAt, llmMs?, ttsMs? }
@@ -26,7 +41,14 @@ const SAMPLE_RATE = 16000;
  * The server never silently falls back to a different provider on failure,
  * so the error cases are real outcomes the caller needs to render.
  */
-export function useAudioSession(wsUrl, onLevel, onVadFrame, onMessage, isAssistantSpeakingRef) {
+export function useAudioSession(
+  wsUrl,
+  onLevel,
+  onPlaybackLevel,
+  onVadFrame,
+  onMessage,
+  isAssistantSpeakingRef,
+) {
   const [status, setStatus] = useState('idle'); // idle | connecting | connected | error
   const [assistantSpeaking, setAssistantSpeaking] = useState(false);
 
@@ -48,9 +70,6 @@ export function useAudioSession(wsUrl, onLevel, onVadFrame, onMessage, isAssista
 
   const setAssistantSpeakingBoth = useCallback(
     (value) => {
-      // TEMPORARY diagnostic logging — barge-in investigation.
-      // eslint-disable-next-line no-console
-      console.log('[barge-in] assistantSpeaking ->', value);
       if (isAssistantSpeakingRef) isAssistantSpeakingRef.current = value;
       setAssistantSpeaking(value);
     },
@@ -140,6 +159,8 @@ export function useAudioSession(wsUrl, onLevel, onVadFrame, onMessage, isAssista
         if (event.data.type === 'drained') {
           queueDrainedRef.current = true;
           maybeFinishAssistantSpeaking();
+        } else if (event.data.type === 'level') {
+          onPlaybackLevel?.(event.data.value);
         }
       };
 
@@ -217,6 +238,7 @@ export function useAudioSession(wsUrl, onLevel, onVadFrame, onMessage, isAssista
   }, [
     wsUrl,
     onLevel,
+    onPlaybackLevel,
     onVadFrame,
     onMessage,
     disconnect,
@@ -224,13 +246,14 @@ export function useAudioSession(wsUrl, onLevel, onVadFrame, onMessage, isAssista
     setAssistantSpeakingBoth,
   ]);
 
-  // Sends one complete VAD segment: a JSON header naming its boundaries,
-  // immediately followed by the raw PCM16 bytes. WebSocket delivery is
-  // ordered, so the server can just read them as a pair. Also this is the
-  // moment "the current turn" changes client-side — before any reply audio
-  // for it exists — so anything still arriving for the OLD turn is
-  // immediately recognizable as stale.
-  const sendSegment = useCallback((turnId, segment) => {
+  // Sends one complete VAD segment: a JSON header naming its boundaries
+  // (plus the chosen TTS voice for whatever reply comes back — picked per
+  // turn, not per connection, see App.jsx), immediately followed by the raw
+  // PCM16 bytes. WebSocket delivery is ordered, so the server can just read
+  // them as a pair. Also this is the moment "the current turn" changes
+  // client-side — before any reply audio for it exists — so anything still
+  // arriving for the OLD turn is immediately recognizable as stale.
+  const sendSegment = useCallback((turnId, segment, voiceId) => {
     currentTurnIdRef.current = turnId;
 
     const socket = socketRef.current;
@@ -243,9 +266,31 @@ export function useAudioSession(wsUrl, onLevel, onVadFrame, onMessage, isAssista
         startedAt: segment.startedAt,
         endedAt: segment.endedAt,
         durationMs: segment.durationMs,
+        voice: voiceId,
       }),
     );
     socket.send(segment.pcm16.buffer);
+  }, []);
+
+  // Web Speech provider only: sends recognized TEXT instead of audio — no
+  // binary follows. Same currentTurnIdRef timing/reasoning as sendSegment
+  // above (this is its equivalent for that provider, not an addition to it).
+  const sendTextSegment = useCallback((turnId, text, segment, voiceId) => {
+    currentTurnIdRef.current = turnId;
+
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+
+    const payload = {
+      type: 'text-segment',
+      turnId,
+      startedAt: segment.startedAt,
+      endedAt: segment.endedAt,
+      durationMs: segment.durationMs,
+      text,
+      voice: voiceId,
+    };
+    socket.send(JSON.stringify(payload));
   }, []);
 
   // Barge-in. Order matters and is enforced here, not left to the caller:
@@ -253,18 +298,7 @@ export function useAudioSession(wsUrl, onLevel, onVadFrame, onMessage, isAssista
   // silence instantly), THEN tell the server. Returns what happened so the
   // caller can log it, since useAudioSession doesn't own the event log.
   const interruptPlayback = useCallback(() => {
-    // TEMPORARY diagnostic logging — barge-in investigation.
-    // eslint-disable-next-line no-console
-    console.log(
-      '[barge-in] interruptPlayback() called. currentTurnId=%s playbackNode=%s socketState=%s',
-      currentTurnIdRef.current,
-      playbackNodeRef.current ? 'present' : 'MISSING',
-      socketRef.current?.readyState,
-    );
-
     playbackNodeRef.current?.port.postMessage({ type: 'stop' });
-    // eslint-disable-next-line no-console
-    console.log('[barge-in] posted { type: "stop" } to playback worklet');
 
     const interruptedTurnId = currentTurnIdRef.current;
     const elapsedMs = turnAudioStartedAtRef.current
@@ -278,16 +312,6 @@ export function useAudioSession(wsUrl, onLevel, onVadFrame, onMessage, isAssista
     const socket = socketRef.current;
     if (socket && socket.readyState === WebSocket.OPEN && interruptedTurnId) {
       socket.send(JSON.stringify({ type: 'cancel', turnId: interruptedTurnId }));
-      // eslint-disable-next-line no-console
-      console.log('[barge-in] sent cancel message for turnId=%s', interruptedTurnId);
-    } else {
-      // eslint-disable-next-line no-console
-      console.log(
-        '[barge-in] did NOT send cancel — socket=%s readyState=%s interruptedTurnId=%s',
-        !!socket,
-        socket?.readyState,
-        interruptedTurnId,
-      );
     }
 
     return { turnId: interruptedTurnId, elapsedMs };
@@ -298,6 +322,7 @@ export function useAudioSession(wsUrl, onLevel, onVadFrame, onMessage, isAssista
     connect,
     disconnect,
     sendSegment,
+    sendTextSegment,
     assistantSpeaking,
     interruptPlayback,
   };

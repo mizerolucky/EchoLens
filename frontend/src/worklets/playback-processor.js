@@ -5,7 +5,7 @@
 // process() drains the queue 128 samples at a time on every render quantum.
 // If the queue runs dry, it outputs silence instead of underrunning.
 //
-// Phase 5 (barge-in) adds two things:
+// Barge-in support is two things:
 //   - a { type: 'stop' } message that clears the queue immediately. This is
 //     the client's half of "stop playback before any network message" — it
 //     never touches the WebSocket, so there's no round trip between the
@@ -14,17 +14,22 @@
 //     once whenever the queue transitions from non-empty to empty, so the
 //     main thread can tell "finished this sentence, more on the way" apart
 //     from "actually done talking" (see useAudioSession.js).
+//
+// It also posts a coarse RMS level of what's actually being OUTPUT, same
+// throttling as capture-processor.js's input level (every 4th render
+// quantum, ~32ms) — this drives the assistant-speaking animation in the UI
+// with the real playback waveform, not a fake loop. Silence (including
+// underrun) naturally reports 0, which is what makes the animation settle
+// back to calm the instant the queue actually empties.
 
 class PlaybackProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this._queue = []; // array of Float32Array chunks waiting to play
     this._readOffset = 0; // read position into queue[0]
+    this._levelCounter = 0;
     this.port.onmessage = (event) => {
       if (event.data.type === 'stop') {
-        // TEMPORARY diagnostic logging — barge-in investigation.
-        // eslint-disable-next-line no-console
-        console.log('[barge-in] worklet: stop received, discarding', this._queue.length, 'queued buffers');
         this._queue = [];
         this._readOffset = 0;
         return;
@@ -36,9 +41,6 @@ class PlaybackProcessor extends AudioWorkletProcessor {
         float32[i] = int16[i] / (int16[i] < 0 ? 32768 : 32767);
       }
       this._queue.push(float32);
-      // TEMPORARY diagnostic logging — barge-in investigation.
-      // eslint-disable-next-line no-console
-      console.log('[barge-in] worklet: enqueued chunk, queue now has', this._queue.length, 'buffer(s)');
     };
   }
 
@@ -61,6 +63,17 @@ class PlaybackProcessor extends AudioWorkletProcessor {
 
     if (hadAudio && this._queue.length === 0) {
       this.port.postMessage({ type: 'drained' });
+    }
+
+    this._levelCounter++;
+    if (this._levelCounter >= 4) {
+      this._levelCounter = 0;
+      let sumSquares = 0;
+      for (let i = 0; i < output.length; i++) {
+        sumSquares += output[i] * output[i];
+      }
+      const rms = Math.sqrt(sumSquares / output.length);
+      this.port.postMessage({ type: 'level', value: rms });
     }
 
     return true; // keep the processor alive

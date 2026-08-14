@@ -4,23 +4,22 @@ full reply has finished generating. Subsequent sentences are synthesized and
 sent in the same order they complete, so the client just queues and plays
 them back to back — see frontend playback-processor.js.
 
-Phase 5 (barge-in): main.py now runs this as a background asyncio.Task
-instead of awaiting it inline, so it can be cancelled mid-turn. See TurnGate
-below and main.py's cancel handling for why cancellation alone isn't enough
-to guarantee a cancelled turn's audio never reaches the client — Piper's
+main.py runs this as a background asyncio.Task instead of awaiting it
+inline, so it can be cancelled mid-turn (barge-in). See TurnGate below and
+main.py's cancel handling for why cancellation alone isn't enough to
+guarantee a cancelled turn's audio never reaches the client — Piper's
 synthesis call runs in a worker thread (tts/piper_tts.py) and can't be
 preempted, only awaited out. gate.is_current(turn_id) is the actual
 guarantee; task cancellation is what stops wasted work, not what stops sends.
 
-Wire protocol added this phase, per turn, after the existing transcript message:
+Wire protocol, per turn, after the existing transcript message:
   server -> client: {"type": "tts-chunk", "turnId", "sentenceIndex", "text",
                       "llmMs"?, "ttsMs"?}   (llmMs/ttsMs only on sentenceIndex 0)
   server -> client: one binary message      16kHz mono PCM16 for that sentence
   ...repeated per sentence...
   server -> client: {"type": "tts-done", "turnId"}
                  or {"type": "llm-error", "turnId", "provider", "error"}
-Phase 5 adds, from the client:
-  client -> server: {"type": "cancel", "turnId"}   — see main.py
+  client -> server: {"type": "cancel", "turnId"}   — barge-in, see main.py
 """
 
 import asyncio
@@ -56,6 +55,7 @@ async def run_reply_turn(
     conversation: Conversation,
     llm: LlmProvider,
     gate: TurnGate,
+    voice_id: str | None = None,
 ) -> None:
     messages = conversation.build_messages(user_text)
     splitter = SentenceSplitter()
@@ -68,7 +68,7 @@ async def run_reply_turn(
 
     async def send_sentence(sentence: str) -> None:
         nonlocal sentence_index
-        audio = await synthesize(sentence)
+        audio = await synthesize(sentence, voice_id=voice_id)
 
         # See TurnGate docstring: Piper ran in a worker thread that can't be
         # interrupted, so by the time we get here a cancel may already have

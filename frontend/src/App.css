@@ -1,15 +1,63 @@
-.counter {
-  font-size: 16px;
-  padding: 5px 10px;
-  border-radius: 5px;
-  color: var(--accent);
-  background: var(--accent-bg);
-  border: 2px solid transparent;
-  transition: border-color 0.3s;
+* {
+  box-sizing: border-box;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- Header ---------- */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border-soft);
+  flex-shrink: 0;
+}
+
+.app-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text-h);
+}
+
+.app-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------- Voice picker: compact, lives in the header's top-right control
+   row (title | voice picker | theme toggle | dev toggle). Custom (not a
+   native <select>) so each option can show a friendly name plus a visually
+   distinct secondary line for accent/gender — <option> only renders plain
+   text, it can't do that. ---------- */
+
+.voice-picker {
+  position: relative;
+}
+
+.voice-picker-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--sans);
+  font-size: 12px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-dim);
   cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
 
   &:hover {
     border-color: var(--accent-border);
+    color: var(--text);
   }
   &:focus-visible {
     outline: 2px solid var(--accent);
@@ -17,40 +65,481 @@
   }
 }
 
-#center {
+.voice-picker-chevron {
+  width: 11px;
+  height: 11px;
+  opacity: 0.65;
+}
+
+.voice-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  min-width: 200px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  z-index: 20;
+}
+
+.voice-option {
+  width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  place-content: center;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--surface-2);
+  }
+  &.is-selected .voice-option-name {
+    color: var(--accent);
+  }
+}
+
+.voice-option-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.voice-option-meta {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+/* ---------- Theme toggle: icon-only button, same muted styling language as
+   the voice picker trigger. Sun = "switch to light" (shown while dark is
+   active), Moon = "switch to dark" (shown while light is active) — the icon
+   always names the theme you'd get, not the one you're in. ---------- */
+
+.theme-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+
+  svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  &:hover {
+    border-color: var(--accent-border);
+    color: var(--text);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.dev-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+  user-select: none;
+
+  input {
+    appearance: none;
+    width: 28px;
+    height: 16px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    position: relative;
+    cursor: pointer;
+    transition: background 0.2s ease, border-color 0.2s ease;
+    flex-shrink: 0;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 1px;
+      left: 1px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease;
+    }
+
+    &:checked {
+      background: var(--accent-bg);
+      border-color: var(--accent-border);
+
+      &::after {
+        transform: translateX(12px);
+        background: var(--accent);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+/* ---------- Stage: the orb, status, and primary action ---------- */
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  padding: 56px 20px 40px;
+  flex-shrink: 0;
+}
+
+.orb {
+  --level: 0;
+  position: relative;
+  width: 176px;
+  height: 176px;
+  border-radius: 50%;
+  display: grid;
   place-items: center;
-  flex-grow: 1;
-  padding: 32px 20px;
+  /* Solid backing + border so the orb stays a visible disc against a light
+     background too — on dark it's invisible against --surface anyway, but
+     without it the light theme's orb is just a faint gradient floating on
+     the page background with nothing to anchor its edge. */
+  background: var(--surface) radial-gradient(circle at 50% 42%, var(--orb-core, var(--orb-idle-core)), transparent 72%);
+  border: 1px solid var(--border-soft);
+  box-shadow: 0 0 24px 0 var(--orb-shadow, var(--orb-idle-shadow));
+  transition: background 0.6s ease, box-shadow 0.6s ease, border-color 0.6s ease;
+}
+
+.orb-listening,
+.orb-speaking {
+  /* Real-time reactive glow, driven by handleLevel/handlePlaybackLevel — a
+     short linear transition keeps it responsive to ~25 updates/sec without
+     looking like it's snapping between values. */
+  box-shadow: 0 0 calc(20px + var(--level) * 64px) calc(2px + var(--level) * 14px) var(--orb-shadow);
+  transform: scale(calc(1 + var(--level) * 0.06));
+  transition: background 0.6s ease, box-shadow 0.09s linear, transform 0.09s linear;
+}
+
+.orb-idle {
+  --orb-core: var(--orb-idle-core);
+  --orb-shadow: var(--orb-idle-shadow);
+  animation: orb-breathe 4.5s ease-in-out infinite;
+}
+
+.orb-listening {
+  --orb-core: var(--orb-listen-core);
+  --orb-shadow: var(--orb-listen-shadow);
+}
+
+.orb-speaking {
+  --orb-core: var(--orb-speak-core);
+  --orb-shadow: var(--orb-speak-shadow);
+}
+
+@keyframes orb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+
+.orb-icon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.8) rotate(-6deg);
+  transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  color: var(--text-dim);
+}
+
+.orb-icon svg {
+  width: 54px;
+  height: 54px;
+}
+
+.icon-mic {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+  animation: icon-breathe 4.5s ease-in-out infinite;
+}
+
+.orb-listening .icon-mic {
+  color: var(--listen);
+  animation: none;
+  transform: scale(calc(1 + var(--level) * 0.2)) rotate(0deg);
+  transition: opacity 0.4s ease, transform 0.09s linear, color 0.3s ease;
+}
+
+.orb-speaking .icon-mic {
+  opacity: 0;
+  transform: scale(0.8) rotate(6deg);
+}
+
+@keyframes icon-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+.orb-speaking .icon-speaker {
+  opacity: 1;
+  color: var(--accent);
+  transform: scale(calc(1 + var(--level) * 0.2)) rotate(0deg);
+  transition: opacity 0.4s ease, transform 0.09s linear, color 0.3s ease;
+}
+
+.orb-status {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-dim);
+  min-height: 1.4em;
+  transition: color 0.3s ease;
+}
+
+.orb-status-listening {
+  color: var(--listen);
+}
+
+.orb-status-speaking {
+  color: var(--accent);
+}
+
+.cta-primary {
+  font-size: 16px;
+  font-weight: 600;
+  padding: 15px 34px;
+  border-radius: 999px;
+  border: none;
+  color: var(--cta-text);
+  background: linear-gradient(135deg, var(--listen-vivid), var(--accent-vivid));
+  cursor: pointer;
+  box-shadow: 0 10px 28px -10px var(--cta-shadow);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 12px 32px -10px var(--cta-shadow-hover);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(0);
+  }
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+}
+
+.cta-secondary {
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.error-banner {
+  font-size: 13px;
+  color: var(--danger);
+  background: var(--danger-bg);
+  padding: 9px 16px;
+  border-radius: 10px;
+  max-width: 380px;
+  text-align: center;
+}
+
+/* ---------- Conversation ---------- */
+
+.conversation {
+  flex: 1;
+  width: 100%;
+  padding: 4px 24px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 140px;
+}
+
+.conversation-empty {
+  margin: auto;
+  color: var(--text-dim);
+  font-size: 14px;
+  text-align: center;
+}
+
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.message {
+  max-width: 82%;
+  padding: 13px 17px;
+  border-radius: 18px;
+  font-size: 16px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.message-user {
+  align-self: flex-end;
+  background: var(--listen-bg);
+  color: var(--text-h);
+  border-bottom-right-radius: 4px;
+}
+
+.message-assistant {
+  align-self: flex-start;
+  background: var(--surface);
+  color: var(--text-h);
+  border-bottom-left-radius: 4px;
+}
+
+.message-error {
+  align-self: center;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  max-width: 90%;
+  text-align: center;
+}
+
+.turn-hud {
+  align-self: center;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.turn-total {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ---------- Developer panel ---------- */
+
+.dev-panel {
+  width: 100%;
+  padding: 22px 24px 36px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+
+  h2 {
+    align-self: flex-start;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    font-weight: 700;
+  }
 }
 
 .status {
   font-family: var(--mono);
-  font-size: 15px;
+  font-size: 13px;
   margin: 0;
 }
 
 .status-connected {
-  color: #2ea043;
+  color: var(--listen);
 }
 
 .status-error {
-  color: #e5484d;
+  color: var(--danger);
 }
 
 .status-connecting {
   color: var(--accent);
 }
 
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 320px;
+}
+
+.row-label {
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--text-dim);
+  width: 100px;
+  flex-shrink: 0;
+}
+
 .meter {
-  width: 280px;
-  max-width: 100%;
-  height: 12px;
+  flex: 1;
+  height: 10px;
   border-radius: 6px;
-  background: var(--code-bg);
+  background: var(--surface-2);
   border: 1px solid var(--border);
   overflow: hidden;
 }
@@ -58,150 +547,69 @@
 .meter-fill {
   height: 100%;
   width: 0%;
-  background: var(--accent);
+  background: var(--listen);
   /* No transition: width is driven ~25-30x/sec by the level/VAD meters, so a
      CSS transition would just add lag between the signal and the visual. */
 }
 
 .vad-fill {
-  background: #2ea043;
+  background: var(--accent);
 }
 
-.row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 280px;
-  max-width: 100%;
-}
-
-.row-label {
-  font-family: var(--mono);
-  font-size: 13px;
-  white-space: nowrap;
-  color: var(--text);
-}
-
-.speaking-indicator {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--mono);
-  font-size: 15px;
-  color: var(--text);
-
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--border);
-  }
-
-  &.is-speaking {
-    color: #2ea043;
-
-    .dot {
-      background: #2ea043;
-      box-shadow: 0 0 0 4px rgba(46, 160, 67, 0.2);
-    }
-  }
-
-  &.assistant.is-speaking {
-    color: var(--accent);
-
-    .dot {
-      background: var(--accent);
-      box-shadow: 0 0 0 4px var(--accent-bg);
-    }
-  }
-}
-
-.turns {
+.webspeech-panel {
   width: 100%;
-  max-width: 440px;
-  text-align: left;
+  max-width: 320px;
+  text-align: center;
+}
 
-  h2 {
-    font-size: 15px;
-    text-align: center;
-  }
+.webspeech-status {
+  margin: 0 0 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
 
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    max-height: 260px;
-    overflow-y: auto;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
+.webspeech-status-listening {
+  color: var(--listen);
+}
 
-  li {
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--border);
+.webspeech-status-restarting {
+  color: var(--accent);
+}
 
-    &:last-child {
-      border-bottom: none;
-    }
-  }
+.webspeech-status-error {
+  color: var(--danger);
+}
 
-  .empty {
-    color: var(--text);
-    text-align: center;
-    font-family: var(--mono);
-    font-size: 13px;
-  }
-
-  .turn-text {
-    margin: 0 0 4px;
-    color: var(--text-h);
-    font-size: 15px;
-  }
-
-  .turn-error .turn-text {
-    color: #e5484d;
-  }
-
-  .turn-reply {
-    margin: 0 0 4px;
-    color: var(--text);
-    font-size: 14px;
-    font-style: italic;
-  }
-
-  .turn-total {
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .turn-hud {
-    margin: 0;
-    display: flex;
-    gap: 12px;
-    font-family: var(--mono);
-    font-size: 12px;
-    color: var(--text);
-  }
+.webspeech-interim {
+  margin: 0;
+  min-height: 1.4em;
+  font-size: 14px;
+  font-style: italic;
+  color: var(--text);
 }
 
 .event-log {
   width: 100%;
-  max-width: 440px;
+  max-width: 320px;
   text-align: left;
 
-  h2 {
-    font-size: 15px;
+  h3 {
+    font-size: 11px;
     text-align: center;
+    color: var(--text-dim);
+    font-weight: 600;
+    margin: 0 0 6px;
   }
 
   ul {
     list-style: none;
     margin: 0;
     padding: 0;
-    max-height: 220px;
+    max-height: 200px;
     overflow-y: auto;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: 8px;
   }
 
   li {
@@ -210,8 +618,8 @@
     align-items: baseline;
     padding: 6px 10px;
     font-family: var(--mono);
-    font-size: 13px;
-    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    border-bottom: 1px solid var(--border-soft);
 
     &:last-child {
       border-bottom: none;
@@ -219,12 +627,12 @@
   }
 
   .empty {
-    color: var(--text);
+    color: var(--text-dim);
     justify-content: center;
   }
 
   .event-time {
-    color: var(--text);
+    color: var(--text-dim);
     flex-shrink: 0;
   }
 
@@ -233,11 +641,11 @@
   }
 
   .event-duration {
-    color: var(--text);
+    color: var(--text-dim);
   }
 
   .event-speech-start .event-type {
-    color: #2ea043;
+    color: var(--listen);
   }
 
   .event-speech-end .event-type {
@@ -245,11 +653,11 @@
   }
 
   .event-blip-ignored .event-type {
-    color: #e5484d;
+    color: var(--danger);
   }
 
   .event-interrupt .event-type {
-    color: #e5484d;
+    color: var(--danger);
     font-weight: 600;
   }
 }

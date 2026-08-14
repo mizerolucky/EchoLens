@@ -4,11 +4,11 @@
 // directly.
 export const VAD_START_THRESHOLD = 0.5; // probability needed to declare speech has begun
 export const VAD_END_THRESHOLD = 0.35; // probability must drop below this to start counting silence
-export const VAD_END_SILENCE_MS = 400; // silence below VAD_END_THRESHOLD must last this long to end speech
+export const VAD_END_SILENCE_MS = 900; // silence below VAD_END_THRESHOLD must last this long to end speech
 export const VAD_MIN_SPEECH_MS = 200; // segments shorter than this are discarded as noise blips
 
-// Phase 5 echo suppression: while the assistant's own audio is playing out
-// of the speakers, some of it inevitably leaks back into the mic (even with
+// Echo suppression: while the assistant's own audio is playing out of the
+// speakers, some of it inevitably leaks back into the mic (even with
 // echoCancellation on). Using this higher bar instead of VAD_START_THRESHOLD
 // during that window means only a real, clearly-louder interruption counts
 // as a barge-in — not the assistant hearing itself. See useVad.js, which
@@ -26,7 +26,7 @@ export const VAD_START_THRESHOLD_ELEVATED = 0.7;
  *   { type: 'speech-end', at, startedAt, duration }   — a real utterance
  *   { type: 'blip-ignored', at, startedAt, duration } — too short, discarded
  *
- * `isSpeaking()` reflects the live state, including the ~400ms hangover
+ * `isSpeaking()` reflects the live state, including the ~900ms hangover
  * after voice drops out — that hangover is the point of the hysteresis, so
  * the indicator intentionally doesn't clear the instant probability dips.
  */
@@ -53,8 +53,8 @@ export function createSpeechStateMachine() {
       if (now - silenceStartAt < VAD_END_SILENCE_MS) return null;
 
       // Silence has held long enough: speech is over. Duration counts up to
-      // where the silence began, not up to now — the 600ms hangover itself
-      // isn't part of the utterance.
+      // where the silence began, not up to now — the hangover itself isn't
+      // part of the utterance.
       const startedAt = speechStartAt;
       const duration = silenceStartAt - speechStartAt;
       state = 'silence';

@@ -1,7 +1,6 @@
-"""Gemini LLM provider stub — gemini-3.5-flash-lite. Real implementation
-(not a fake placeholder), but not wired up as the active provider and not
-exercised by phase 4; CLAUDE.md wants this backend to exist for the
-vision-capable work in a later phase.
+"""Gemini LLM provider — gemini-3.5-flash-lite. Real implementation (not a
+fake placeholder), but not wired up as the active provider yet; CLAUDE.md
+wants this backend to exist for future vision-capable work.
 
 Tested standalone against the real API while building this: the model name
 is valid, but this model rejects thinking_config.thinking_budget=0 (the

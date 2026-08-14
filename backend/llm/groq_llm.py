@@ -1,5 +1,5 @@
 """Groq LLM provider — openai/gpt-oss-20b, streamed, low reasoning effort.
-This is the active, tested backend for phase 4."""
+This is the active, tested backend."""
 
 import logging
 import os

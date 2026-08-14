@@ -1,65 +1,135 @@
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  /* Dark theme (default). Two accent hues carry meaning throughout the UI,
+     not just decoration: teal is "you" (mic/listening), violet is
+     "assistant" (speaker/speaking). Everything else is neutral so those
+     two colors read clearly against it.
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+     Theme switching (App.jsx) sets data-theme="light" on <html>, which the
+     block below overrides. Both themes share this one set of variable
+     names — nothing in App.css names a raw color, so swapping the
+     attribute repaints everything in one frame, no flash. */
+  --bg: #0a0b10;
+  --bg-elevated: #101219;
+  --surface: #161923;
+  --surface-2: #1d2130;
+  --border: #262b3a;
+  --border-soft: #1c2029;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
+  --text: #aab0c5;
+  --text-h: #f3f4f8;
+  --text-dim: #666c82;
+
+  --accent: #8b7cf6; /* violet — assistant. Contrast-tuned per theme. */
+  --accent-bg: rgba(139, 124, 246, 0.14);
+  --accent-border: rgba(139, 124, 246, 0.4);
+
+  --listen: #2dd4bf; /* teal — user. Contrast-tuned per theme. */
+  --listen-bg: rgba(45, 212, 191, 0.14);
+  --listen-border: rgba(45, 212, 191, 0.4);
+
+  --danger: #f77b6a;
+  --danger-bg: rgba(247, 123, 106, 0.12);
+
+  /* The orb's glow reads as "glow" on a dark page (bright color against
+     black) but would nearly vanish on a light one — the light block below
+     swaps these for deeper, more saturated values that read as a shadow/
+     ring instead. Kept separate from --listen/--accent (rather than
+     deriving the glow from them at use-site) so each can be tuned for
+     what actually looks right in its own theme, not forced to share a
+     single value that's a compromise in both. */
+  --orb-idle-core: rgba(170, 176, 197, 0.1);
+  --orb-idle-shadow: rgba(170, 176, 197, 0.14);
+  --orb-listen-core: rgba(45, 212, 191, 0.22);
+  --orb-listen-shadow: rgba(45, 212, 191, 0.45);
+  --orb-speak-core: rgba(139, 124, 246, 0.24);
+  --orb-speak-shadow: rgba(139, 124, 246, 0.5);
+
+  /* Always the bright/saturated hues, regardless of theme — used only for
+     the Start talking button's gradient, which is a small self-contained
+     color block that needs to stay legible against its OWN dark text
+     (--cta-text) no matter what the page background is doing. Everywhere
+     else uses --listen/--accent above, which DO change per theme. */
+  --listen-vivid: #2dd4bf;
+  --accent-vivid: #8b7cf6;
+  --cta-text: #0a0b10;
+  --cta-shadow: rgba(139, 124, 246, 0.55);
+  --cta-shadow-hover: rgba(139, 124, 246, 0.7);
+
+  --shadow: rgba(0, 0, 0, 0.4) 0 10px 30px -8px, rgba(0, 0, 0, 0.3) 0 4px 10px -4px;
+
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+
+  font: 16px/1.5 var(--sans);
+  color-scheme: dark;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
+/* Light theme — a deliberate palette, not an inversion of the dark one.
+   Backgrounds move to soft off-whites (not pure white/black anywhere), and
+   the accent hues are deepened (not just reused) so violet/teal keep
+   proper contrast against a light surface instead of washing out. */
+:root[data-theme='light'] {
+  --bg: #f6f7fb;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #eef0f6;
+  --border: #dde1ec;
+  --border-soft: #e8eaf2;
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+  --text: #565c72;
+  --text-h: #14161f;
+  --text-dim: #8b91a8;
+
+  --accent: #6d28d9;
+  --accent-bg: rgba(109, 40, 217, 0.1);
+  --accent-border: rgba(109, 40, 217, 0.35);
+
+  --listen: #0d9488;
+  --listen-bg: rgba(13, 148, 136, 0.1);
+  --listen-border: rgba(13, 148, 136, 0.35);
+
+  --danger: #dc2626;
+  --danger-bg: rgba(220, 38, 38, 0.1);
+
+  --orb-idle-core: rgba(20, 22, 31, 0.05);
+  --orb-idle-shadow: rgba(20, 22, 31, 0.08);
+  --orb-listen-core: rgba(13, 148, 136, 0.14);
+  --orb-listen-shadow: rgba(13, 148, 136, 0.32);
+  --orb-speak-core: rgba(109, 40, 217, 0.14);
+  --orb-speak-shadow: rgba(109, 40, 217, 0.3);
+
+  --shadow: rgba(20, 22, 31, 0.12) 0 10px 30px -8px, rgba(20, 22, 31, 0.08) 0 4px 10px -4px;
+
+  color-scheme: light;
 }
 
 body {
   margin: 0;
+  background: var(--bg);
+  transition: background 0.25s ease;
+}
+
+/* Applied to <html> for one frame during a theme switch (see App.jsx) so it
+   is an instant cut, not a cross-fade. Several elements (the orb, in
+   particular) have their own transitions for STATE changes — e.g. idle to
+   listening — but a CSS transition fires on any change to a property's
+   computed value, theme-caused or not, so without this a theme switch would
+   silently animate through those same transitions. */
+.theme-switching,
+.theme-switching * {
+  transition: none !important;
 }
 
 #root {
-  width: 1126px;
+  width: 640px;
   max-width: 100%;
   margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
   min-height: 100svh;
   display: flex;
   flex-direction: column;
@@ -68,44 +138,16 @@ body {
 
 h1,
 h2 {
-  font-family: var(--heading);
-  font-weight: 500;
+  font-family: var(--sans);
+  font-weight: 600;
   color: var(--text-h);
+  margin: 0;
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
 p {
   margin: 0;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
-
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+button {
+  font-family: var(--sans);
 }

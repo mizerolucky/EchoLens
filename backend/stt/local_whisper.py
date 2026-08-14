@@ -1,5 +1,5 @@
-"""Local faster-whisper STT provider — unchanged behavior from phase 3,
-just moved behind the SttProvider interface so it can sit alongside Groq."""
+"""Local faster-whisper STT provider, behind the SttProvider interface so it
+can sit alongside Groq."""
 
 import asyncio
 import logging

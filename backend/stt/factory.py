@@ -22,4 +22,11 @@ def create_stt_provider() -> SttProvider:
 
         return LocalWhisperProvider.load()
 
-    raise ValueError(f"Unknown STT_PROVIDER '{provider_name}' — expected 'groq' or 'local'")
+    if provider_name == "webspeech":
+        from .webspeech import WebSpeechProvider
+
+        return WebSpeechProvider.load()
+
+    raise ValueError(
+        f"Unknown STT_PROVIDER '{provider_name}' — expected 'groq', 'local', or 'webspeech'"
+    )
